@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Distilling Calculators</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=DM+Mono:wght@400;500;600&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'DM Sans',sans-serif;background:#f9f7f4;color:#1c1a17;font-size:15px;line-height:1.5;margin:0}
+
+/* ── Tab bar ── */
+.tab-bar{display:flex;background:#f2efe9;border-bottom:2px solid #d8d2c6;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.tab-bar::-webkit-scrollbar{display:none}
+.tab{flex-shrink:0;display:flex;align-items:center;gap:7px;padding:13px 20px;font-family:'DM Mono',monospace;font-size:.7rem;letter-spacing:.09em;text-transform:uppercase;color:#9c9182;background:none;border:none;border-bottom:3px solid transparent;margin-bottom:-2px;cursor:pointer;white-space:nowrap;transition:color .2s,border-color .2s}
+.tab:hover{color:#1c1a17}
+.tab.active{color:#3d6142;border-bottom-color:#3d6142}
+.tab-icon{font-size:1.1rem}
+
+/* ── Panels ── */
+.panel{display:none;padding:28px}
+.panel.active{display:block}
+
+/* ── Recipe header ── */
+.rh{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.rh-icon{font-size:2.2rem;line-height:1;flex-shrink:0}
+.rh-text{flex:1;min-width:160px}
+.rh-name{font-family:'Cormorant Garamond',serif;font-size:2rem;font-weight:700;line-height:1.05;color:#1c1a17}
+.rh-sub{font-size:.8rem;color:#6b6455;margin-top:3px}
+.rh-badge{align-self:flex-start;font-family:'DM Mono',monospace;font-size:.58rem;letter-spacing:.1em;text-transform:uppercase;padding:3px 9px;border:1px solid #3d6142;color:#3d6142;border-radius:3px;margin-top:5px;flex-shrink:0}
+
+.infobox{background:rgba(61,97,66,.07);border:1px solid rgba(61,97,66,.25);border-radius:5px;padding:11px 15px;font-size:.82rem;color:#6b6455;line-height:1.65;margin-bottom:20px}
+.infobox strong{color:#1c1a17}
+
+/* ── Controls ── */
+.controls{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-bottom:20px}
+.field label{display:block;font-family:'DM Mono',monospace;font-size:.63rem;letter-spacing:.1em;text-transform:uppercase;color:#6b6455;margin-bottom:5px}
+input[type=number],select{width:100%;background:#fff;border:1px solid #c8c0b0;color:#1c1a17;padding:8px 10px;font-family:'DM Mono',monospace;font-size:.88rem;border-radius:4px;outline:none;transition:border-color .18s;-moz-appearance:textfield;appearance:none}
+input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
+input[type=number]:focus,select:focus{border-color:#3d6142}
+select option{background:#fff}
+.toggle-row{display:flex;background:#fff;border:1px solid #c8c0b0;border-radius:4px;overflow:hidden}
+.tog{flex:1;padding:8px 4px;background:none;border:none;color:#6b6455;font-family:'DM Mono',monospace;font-size:.7rem;cursor:pointer;transition:all .15s;text-align:center}
+.tog.on{background:#3d6142;color:#fff;font-weight:600}
+
+/* ── Results ── */
+.results{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:9px;margin-bottom:20px}
+.rcard{background:#fff;border:1px solid #d8d2c6;border-radius:5px;padding:12px 14px;transition:border-color .2s,box-shadow .2s}
+.rcard:hover{border-color:#3d6142;box-shadow:0 2px 8px rgba(61,97,66,.1)}
+.rcard-lbl{font-family:'DM Mono',monospace;font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;color:#9c9182;margin-bottom:5px}
+.rcard-val{font-family:'DM Mono',monospace;font-size:1.35rem;font-weight:600;color:#3d6142;line-height:1}
+.rcard-unit{font-size:.72rem;color:#6b6455;margin-left:2px}
+.rcard-note{font-size:.68rem;color:#9c9182;margin-top:3px}
+.rcard.highlight{border-color:#3d6142;background:rgba(61,97,66,.04)}
+.rcard.warn{border-color:#c8922a;background:rgba(200,146,42,.04)}
+.rcard.warn .rcard-val{color:#8a5c1a}
+
+/* ── Bottle table ── */
+.btable{width:100%;border-collapse:collapse;font-size:.82rem;margin-bottom:20px}
+.btable th{font-family:'DM Mono',monospace;font-size:.6rem;letter-spacing:.08em;text-transform:uppercase;color:#9c9182;text-align:left;padding:7px 10px;border-bottom:2px solid #d8d2c6}
+.btable td{padding:8px 10px;border-bottom:1px solid #f2efe9;color:#1c1a17}
+.btable tr:last-child td{border-bottom:none}
+.btable tbody tr:hover td{background:#f9f7f4}
+.btable .num{font-family:'DM Mono',monospace;font-weight:600;color:#3d6142}
+.btable .amt{font-family:'DM Mono',monospace;color:#1c1a17}
+
+/* ── ABV meter bar ── */
+.abv-bar-wrap{margin-bottom:20px}
+.abv-bar-lbl{font-family:'DM Mono',monospace;font-size:.63rem;letter-spacing:.1em;text-transform:uppercase;color:#6b6455;margin-bottom:5px;display:flex;justify-content:space-between}
+.abv-track{height:8px;background:#f2efe9;border-radius:4px;overflow:hidden;border:1px solid #d8d2c6;position:relative}
+.abv-fill{height:100%;border-radius:4px;transition:width .4s cubic-bezier(.4,0,.2,1)}
+.abv-fill.good{background:linear-gradient(90deg,#3d6142,#4e7a54)}
+.abv-fill.low{background:#c8922a}
+.abv-fill.high{background:#a84040}
+
+/* ── Sec heading ── */
+.sec-hd{font-family:'DM Mono',monospace;font-size:.63rem;letter-spacing:.12em;text-transform:uppercase;color:#9c9182;margin-bottom:9px;padding-bottom:6px;border-bottom:1px solid #d8d2c6}
+
+/* ── Tips ── */
+.tips{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:7px;margin-bottom:4px}
+.tip{background:#fff;border:1px solid #d8d2c6;border-radius:5px;padding:10px 13px;font-size:.79rem;color:#6b6455;line-height:1.55}
+.tip strong{color:#1c1a17;display:block;margin-bottom:2px;font-size:.78rem}
+
+.val{font-family:'DM Mono',monospace;font-weight:600;color:#8a5c1a}
+
+@keyframes fi{to{opacity:1;transform:translateY(0)}}
+
+@media(max-width:600px){
+  .panel{padding:16px}
+  .rh-name{font-size:1.6rem}
+  .controls{grid-template-columns:1fr 1fr}
+  .results{grid-template-columns:1fr 1fr}
+  .tips{grid-template-columns:1fr}
+  .btable{font-size:.75rem}
+}
+
+/* ── Auto-resize ── */
+</style>
+</head>
+<body>
+
+<div class="tab-bar" role="tablist">
+  <button class="tab active" onclick="showTab('dilution',this)"><span class="tab-icon">💧</span>Dilution</button>
+  <button class="tab" onclick="showTab('bottle',this)"><span class="tab-icon">🍾</span>Bottle</button>
+  <button class="tab" onclick="showTab('abv',this)"><span class="tab-icon">🧪</span>ABV from Gravity</button>
+  <button class="tab" onclick="showTab('sugar',this)"><span class="tab-icon">🍬</span>Sugar to SG</button>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     DILUTION / PROOFING
+═══════════════════════════════════════════════ -->
+<div id="panel-dilution" class="panel active">
+  <div class="rh">
+    <div class="rh-icon">💧</div>
+    <div class="rh-text">
+      <div class="rh-name">Dilution & Proofing</div>
+      <div class="rh-sub">How much water to add to reach your target ABV</div>
+    </div>
+    <div class="rh-badge">Proofing</div>
+  </div>
+  <div class="infobox">
+    Enter your spirit's current ABV, your target ABV, and the volume you have. The calculator tells you exactly how much water to add. <strong>Always add water slowly</strong> and stir — then verify with a calibrated alcometer before bottling.
+  </div>
+  <div class="controls">
+    <div class="field">
+      <label>Current ABV %</label>
+      <input type="number" id="dil-cur" value="65" step="0.1" min="1" max="96" oninput="calcDilution()">
+    </div>
+    <div class="field">
+      <label>Target ABV %</label>
+      <input type="number" id="dil-tgt" value="40" step="0.1" min="1" max="96" oninput="calcDilution()">
+    </div>
+    <div class="field">
+      <label>Current Volume</label>
+      <input type="number" id="dil-vol" value="1" step="0.1" min="0.01" oninput="calcDilution()">
+    </div>
+    <div class="field">
+      <label>Units</label>
+      <div class="toggle-row">
+        <button class="tog on" id="dil-L" onclick="setDilUnit('L')">Litres</button>
+        <button class="tog" id="dil-G" onclick="setDilUnit('G')">US Gal</button>
+      </div>
+    </div>
+  </div>
+  <div class="abv-bar-wrap">
+    <div class="abv-bar-lbl"><span>Target ABV</span><span id="dil-bar-lbl">40%</span></div>
+    <div class="abv-track"><div class="abv-fill good" id="dil-bar" style="width:40%"></div></div>
+  </div>
+  <div class="results" id="dil-results"></div>
+  <div class="sec-hd">Tips</div>
+  <div class="tips">
+    <div class="tip"><strong>Use distilled water</strong>Tap water can add off-flavours. Distilled or filtered water gives the cleanest result.</div>
+    <div class="tip"><strong>Add slowly</strong>Add water in small amounts, stir well and let it rest a few minutes before taking a reading.</div>
+    <div class="tip"><strong>Louching</strong>Some spirits (especially anise-based) will go cloudy when water is added — this is normal and called louching.</div>
+    <div class="tip"><strong>Always verify</strong>This calculator gives a close estimate — always confirm with a calibrated alcometer before bottling.</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     BOTTLE CALCULATOR
+═══════════════════════════════════════════════ -->
+<div id="panel-bottle" class="panel">
+  <div class="rh">
+    <div class="rh-icon">🍾</div>
+    <div class="rh-text">
+      <div class="rh-name">Bottle Calculator</div>
+      <div class="rh-sub">How much spirit and water to fill your bottles at a target ABV</div>
+    </div>
+    <div class="rh-badge">Bottling</div>
+  </div>
+  <div class="infobox">
+    Enter your spirit's current ABV, your target bottling strength, your bottle size, and how many bottles you want to fill. The calculator shows exactly how much spirit and water you need — and whether you have enough spirit to fill all the bottles.
+  </div>
+  <div class="controls">
+    <div class="field">
+      <label>Spirit ABV %</label>
+      <input type="number" id="bot-cur" value="65" step="0.1" min="1" max="96" oninput="calcBottle()">
+    </div>
+    <div class="field">
+      <label>Target ABV %</label>
+      <input type="number" id="bot-tgt" value="40" step="0.1" min="1" max="96" oninput="calcBottle()">
+    </div>
+    <div class="field">
+      <label>Bottle Size</label>
+      <select id="bot-size" onchange="calcBottle()">
+        <option value="200">200 mL</option>
+        <option value="375">375 mL</option>
+        <option value="500">500 mL</option>
+        <option value="700" selected>700 mL</option>
+        <option value="750">750 mL</option>
+        <option value="1000">1000 mL</option>
+        <option value="custom">Custom</option>
+      </select>
+    </div>
+    <div class="field" id="bot-custom-wrap" style="display:none">
+      <label>Custom Size (mL)</label>
+      <input type="number" id="bot-custom" value="700" step="1" min="1" oninput="calcBottle()">
+    </div>
+    <div class="field">
+      <label>No. of Bottles</label>
+      <input type="number" id="bot-num" value="6" step="1" min="1" max="1000" oninput="calcBottle()">
+    </div>
+    <div class="field">
+      <label>Spirit Volume</label>
+      <input type="number" id="bot-avail" value="2" step="0.1" min="0.01" oninput="calcBottle()">
+    </div>
+    <div class="field">
+      <label>Spirit Units</label>
+      <div class="toggle-row">
+        <button class="tog on" id="bot-L" onclick="setBotUnit('L')">Litres</button>
+        <button class="tog" id="bot-G" onclick="setBotUnit('G')">US Gal</button>
+      </div>
+    </div>
+  </div>
+  <div class="results" id="bot-results"></div>
+  <div class="sec-hd">Per Bottle Breakdown</div>
+  <table class="btable">
+    <thead>
+      <tr>
+        <th>Bottle</th>
+        <th>Spirit to add</th>
+        <th>Water to add</th>
+        <th>Final volume</th>
+        <th>ABV</th>
+      </tr>
+    </thead>
+    <tbody id="bot-table"></tbody>
+  </table>
+  <div class="sec-hd">Tips</div>
+  <div class="tips">
+    <div class="tip"><strong>Measure per bottle</strong>Measure spirit and water separately for each bottle rather than pre-mixing a large batch — you'll get more consistent results.</div>
+    <div class="tip"><strong>Rest after dilution</strong>Let the diluted spirit rest for 24–48 hours before bottling — the water and alcohol need time to integrate properly.</div>
+    <div class="tip"><strong>Verify ABV</strong>Always check with an alcometer after diluting. Temperature affects readings — take measurements at 20°C for accuracy.</div>
+    <div class="tip"><strong>Label immediately</strong>Label bottles as soon as you fill them — it's easy to lose track of which batch or ABV is which.</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     ABV FROM GRAVITY
+═══════════════════════════════════════════════ -->
+<div id="panel-abv" class="panel">
+  <div class="rh">
+    <div class="rh-icon">🧪</div>
+    <div class="rh-text">
+      <div class="rh-name">ABV from Gravity</div>
+      <div class="rh-sub">Estimate wash ABV from original and final gravity readings</div>
+    </div>
+    <div class="rh-badge">Fermentation</div>
+  </div>
+  <div class="infobox">
+    Take a hydrometer reading before fermentation starts (<strong>Original Gravity</strong>) and again when it finishes (<strong>Final Gravity</strong>). The difference tells you how much sugar was converted to alcohol. A finished wash typically reads <strong>0.990–1.000 FG</strong>.
+  </div>
+  <div class="controls">
+    <div class="field">
+      <label>Original Gravity (OG)</label>
+      <input type="number" id="abv-og" value="1.070" step="0.001" min="1.000" max="1.200" oninput="calcABV()">
+    </div>
+    <div class="field">
+      <label>Final Gravity (FG)</label>
+      <input type="number" id="abv-fg" value="0.992" step="0.001" min="0.900" max="1.200" oninput="calcABV()">
+    </div>
+  </div>
+  <div class="abv-bar-wrap">
+    <div class="abv-bar-lbl"><span>Estimated Wash ABV</span><span id="abv-bar-lbl">10.2%</span></div>
+    <div class="abv-track"><div class="abv-fill good" id="abv-bar" style="width:10%"></div></div>
+  </div>
+  <div class="results" id="abv-results"></div>
+  <div class="sec-hd">Tips</div>
+  <div class="tips">
+    <div class="tip"><strong>Take OG at pitching</strong>Measure your original gravity before adding yeast, once all sugar and water is mixed and at the right temperature.</div>
+    <div class="tip"><strong>Temperature matters</strong>Hydrometers are calibrated at 20°C. Readings taken at other temperatures will be slightly off — use a temperature correction calculator if precision matters.</div>
+    <div class="tip"><strong>FG stalled?</strong>If FG won't drop below 1.010, your yeast may have stalled. Try gently warming the fermenter or adding a yeast nutrient.</div>
+    <div class="tip"><strong>Wash ABV vs spirit ABV</strong>This gives you the ABV of your wash before distilling — your distilled spirit will be much higher strength.</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     SUGAR TO SG
+═══════════════════════════════════════════════ -->
+<div id="panel-sugar" class="panel">
+  <div class="rh">
+    <div class="rh-icon">🍬</div>
+    <div class="rh-text">
+      <div class="rh-name">Sugar to SG</div>
+      <div class="rh-sub">How much sugar to add to hit a target specific gravity</div>
+    </div>
+    <div class="rh-badge">Sugar Wash</div>
+  </div>
+  <div class="infobox">
+    Enter your batch volume and target SG to find out how much sugar you need. The calculator also shows the <strong>estimated wash ABV</strong> if fermentation goes to completion. Add sugar gradually — check SG as you go rather than adding it all at once.
+  </div>
+  <div class="controls">
+    <div class="field">
+      <label>Batch Volume</label>
+      <input type="number" id="sg-vol" value="23" step="0.5" min="1" oninput="calcSugar()">
+    </div>
+    <div class="field">
+      <label>Units</label>
+      <div class="toggle-row">
+        <button class="tog on" id="sg-L" onclick="setSugarUnit('L')">Litres</button>
+        <button class="tog" id="sg-G" onclick="setSugarUnit('G')">US Gal</button>
+      </div>
+    </div>
+    <div class="field">
+      <label>Current SG</label>
+      <input type="number" id="sg-cur" value="1.000" step="0.001" min="1.000" max="1.200" oninput="calcSugar()">
+    </div>
+    <div class="field">
+      <label>Target SG</label>
+      <select id="sg-tgt" onchange="calcSugar()">
+        <option value="1.040">1.040 (~5% wash)</option>
+        <option value="1.050">1.050 (~6.5% wash)</option>
+        <option value="1.060">1.060 (~7.5% wash)</option>
+        <option value="1.070" selected>1.070 (~9% wash)</option>
+        <option value="1.080">1.080 (~10.5% wash)</option>
+        <option value="1.090">1.090 (~12% wash)</option>
+        <option value="1.100">1.100 (~13% wash)</option>
+      </select>
+    </div>
+  </div>
+  <div class="results" id="sg-results"></div>
+  <div class="sec-hd">Tips</div>
+  <div class="tips">
+    <div class="tip"><strong>Add slowly</strong>Dissolve sugar in warm water and add gradually — check SG after each addition. Stop when you hit your target.</div>
+    <div class="tip"><strong>Sweet spot</strong>1.060–1.080 is the ideal range for most washes. Higher than 1.090 stresses yeast and risks a stuck ferment.</div>
+    <div class="tip"><strong>Temperature</strong>Measure SG when the wash has cooled to 20°C for an accurate reading. Hot liquid gives a falsely low SG.</div>
+    <div class="tip"><strong>Too high?</strong>If you've overshot your target SG, just add more water until it comes down to where you want it.</div>
+  </div>
+</div>
+
+<script>
+// ── Tab switching ──────────────────────────────────────────────────────────
+function showTab(id,btn){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  btn.classList.add('active');
+  sendHeight();
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+function fmt(n,d=1){return isNaN(n)||!isFinite(n)?'—':Number(n.toFixed(d)).toLocaleString()}
+function toLitres(v,u){return u==='G'?v*3.78541:v}
+function renderCards(id,cards){
+  document.getElementById(id).innerHTML=cards.map(c=>`
+    <div class="rcard${c.cls?' '+c.cls:''}">
+      <div class="rcard-lbl">${c.l}</div>
+      <div class="rcard-val">${c.v}<span class="rcard-unit">${c.u||''}</span></div>
+      ${c.n?`<div class="rcard-note">${c.n}</div>`:''}
+    </div>`).join('');
+}
+
+// ── DILUTION ──────────────────────────────────────────────────────────────
+let dilUnit='L';
+function setDilUnit(u){
+  const v=parseFloat(document.getElementById('dil-vol').value)||1;
+  if(dilUnit==='L'&&u==='G') document.getElementById('dil-vol').value=+(v/3.78541).toFixed(3);
+  if(dilUnit==='G'&&u==='L') document.getElementById('dil-vol').value=+(v*3.78541).toFixed(2);
+  dilUnit=u;
+  document.getElementById('dil-L').classList.toggle('on',u==='L');
+  document.getElementById('dil-G').classList.toggle('on',u==='G');
+  calcDilution();
+}
+function calcDilution(){
+  const cur=parseFloat(document.getElementById('dil-cur').value)||65;
+  const tgt=parseFloat(document.getElementById('dil-tgt').value)||40;
+  const vol=parseFloat(document.getElementById('dil-vol').value)||1;
+  const uG=dilUnit==='G';
+  const L=toLitres(vol,dilUnit);
+
+  // C1V1 = C2V2
+  const finalL = (cur * L) / tgt;
+  const waterL = finalL - L;
+  const waterMl = waterL * 1000;
+  const finalGal = finalL / 3.78541;
+  const waterGal = waterL / 3.78541;
+  const waterFlOz = waterGal * 128;
+
+  // ABV bar
+  const pct = Math.min(100, tgt);
+  const barEl = document.getElementById('dil-bar');
+  barEl.style.width = pct + '%';
+  barEl.className = 'abv-fill ' + (tgt < 20 ? 'low' : tgt > 70 ? 'high' : 'good');
+  document.getElementById('dil-bar-lbl').textContent = tgt + '%';
+
+  if(tgt >= cur){
+    renderCards('dil-results',[{l:'Error',v:'—',u:'',n:'Target ABV must be lower than current ABV.',cls:'warn'}]);
+    return;
+  }
+
+  const waterDisp = uG
+    ? (waterGal >= 0.1 ? fmt(waterGal,3)+' gal' : fmt(waterFlOz,1)+' fl oz')
+    : (waterL >= 0.1 ? fmt(waterL,3)+' L' : fmt(waterMl,0)+' mL');
+
+  renderCards('dil-results',[
+    {l:'Water to Add', v: uG ? (waterGal>=0.1?fmt(waterGal,3):fmt(waterFlOz,1)) : (waterL>=0.1?fmt(waterL,3):fmt(waterMl,0)), u: uG?(waterGal>=0.1?'gal':'fl oz'):(waterL>=0.1?'L':'mL'), cls:'highlight'},
+    {l:'Final Volume', v: uG?fmt(finalGal,3):fmt(finalL,3), u: uG?'gal':'L'},
+    {l:'Spirit Volume', v: uG?fmt(vol,3):fmt(L,3), u: uG?'gal':'L', n:'Unchanged'},
+    {l:'Final ABV', v: fmt(tgt,1), u:'%'},
+    {l:'Ratio Spirit:Water', v: fmt(L/waterL,2)+':1', u:''},
+  ]);
+  sendHeight();
+}
+
+// ── BOTTLE CALCULATOR ─────────────────────────────────────────────────────
+let botUnit='L';
+function setBotUnit(u){
+  const v=parseFloat(document.getElementById('bot-avail').value)||2;
+  if(botUnit==='L'&&u==='G') document.getElementById('bot-avail').value=+(v/3.78541).toFixed(3);
+  if(botUnit==='G'&&u==='L') document.getElementById('bot-avail').value=+(v*3.78541).toFixed(2);
+  botUnit=u;
+  document.getElementById('bot-L').classList.toggle('on',u==='L');
+  document.getElementById('bot-G').classList.toggle('on',u==='G');
+  calcBottle();
+}
+document.getElementById('bot-size').addEventListener('change',function(){
+  document.getElementById('bot-custom-wrap').style.display=this.value==='custom'?'block':'none';
+  calcBottle();
+});
+function calcBottle(){
+  const cur=parseFloat(document.getElementById('bot-cur').value)||65;
+  const tgt=parseFloat(document.getElementById('bot-tgt').value)||40;
+  const sizeVal=document.getElementById('bot-size').value;
+  const bottleMl=sizeVal==='custom'?parseFloat(document.getElementById('bot-custom').value)||700:parseFloat(sizeVal);
+  const numBottles=parseInt(document.getElementById('bot-num').value)||6;
+  const availVol=parseFloat(document.getElementById('bot-avail').value)||2;
+  const uG=botUnit==='G';
+  const availL=toLitres(availVol,botUnit);
+
+  if(tgt>=cur){
+    renderCards('bot-results',[{l:'Error',v:'—',u:'',n:'Target ABV must be lower than current ABV.',cls:'warn'}]);
+    document.getElementById('bot-table').innerHTML='<tr><td colspan="5" style="color:#9c9182;font-size:.8rem;padding:12px 10px">Fix the ABV values above.</td></tr>';
+    return;
+  }
+
+  // Per bottle: spirit mL needed
+  const spiritMlPerBottle = (tgt * bottleMl) / cur;
+  const waterMlPerBottle = bottleMl - spiritMlPerBottle;
+
+  // Totals
+  const totalSpiritMl = spiritMlPerBottle * numBottles;
+  const totalWaterMl = waterMlPerBottle * numBottles;
+  const totalMl = bottleMl * numBottles;
+  const totalSpiritL = totalSpiritMl / 1000;
+  const totalWaterL = totalWaterMl / 1000;
+  const canFill = Math.floor((availL * 1000) / spiritMlPerBottle);
+  const enough = availL * 1000 >= totalSpiritMl;
+
+  renderCards('bot-results',[
+    {l:'Spirit per Bottle', v:fmt(spiritMlPerBottle,0), u:'mL', cls:'highlight', n:`${fmt(spiritMlPerBottle/1000,3)} L`},
+    {l:'Water per Bottle', v:fmt(waterMlPerBottle,0), u:'mL', n:`${fmt(waterMlPerBottle/1000,3)} L`},
+    {l:'Total Spirit Needed', v:fmt(totalSpiritL,3), u:'L', cls: enough?'':'warn', n: enough?'You have enough':'Not enough spirit!'},
+    {l:'Total Water Needed', v:fmt(totalWaterL,3), u:'L'},
+    {l:'Total Volume', v:fmt(totalMl/1000,2), u:'L'},
+    {l:'Bottles Possible', v:canFill, u:'', n:`from your ${uG?fmt(availVol,3)+' gal':fmt(availL,3)+' L'}`},
+  ]);
+
+  // Table
+  const rows=[];
+  for(let i=1;i<=Math.min(numBottles,20);i++){
+    rows.push(`<tr>
+      <td>${i}</td>
+      <td class="amt">${fmt(spiritMlPerBottle,0)} mL</td>
+      <td class="amt">${fmt(waterMlPerBottle,0)} mL</td>
+      <td class="amt">${fmt(bottleMl,0)} mL</td>
+      <td class="num">${fmt(tgt,1)}%</td>
+    </tr>`);
+  }
+  if(numBottles>20) rows.push(`<tr><td colspan="5" style="color:#9c9182;font-size:.75rem;padding:8px 10px">… and ${numBottles-20} more bottles, each identical</td></tr>`);
+  document.getElementById('bot-table').innerHTML=rows.join('');
+  sendHeight();
+}
+
+// ── ABV FROM GRAVITY ──────────────────────────────────────────────────────
+function calcABV(){
+  const og=parseFloat(document.getElementById('abv-og').value)||1.070;
+  const fg=parseFloat(document.getElementById('abv-fg').value)||0.992;
+
+  // Standard formula (simplified Balling)
+  const abv = (og - fg) * 131.25;
+  const atten = ((og - fg) / (og - 1.000)) * 100;
+
+  const bar=document.getElementById('abv-bar');
+  bar.style.width=Math.min(100,abv)+('%');
+  bar.className='abv-fill '+(abv<5?'low':abv>15?'high':'good');
+  document.getElementById('abv-bar-lbl').textContent=fmt(abv,1)+'%';
+
+  let note='', cls='';
+  if(fg>1.015){note='FG is still high — fermentation may not be complete. Wait longer or check yeast health.';cls='warn';}
+  else if(fg<0.985){note='Very low FG — likely fully fermented. Check with a taste and smell test.';}
+  else if(abv<6){note='Low ABV wash — consider adding more sugar if you want a stronger yield.';}
+  else if(abv>13){note='High ABV wash — yeast may have struggled. Check for off-flavours.';}
+  else{note='Good fermentation — yeast has worked well within a healthy range.';}
+
+  renderCards('abv-results',[
+    {l:'Estimated Wash ABV', v:fmt(abv,2), u:'%', cls:'highlight'},
+    {l:'Apparent Attenuation', v:fmt(atten,1), u:'%', n:'% of sugar fermented'},
+    {l:'Points Fermented', v:fmt((og-fg)*1000,1), u:'pts'},
+    {l:'FG Status', v:fg<=1.005?'Done':fg<=1.015?'Nearly':'Not done', u:'', cls:fg>1.015?'warn':'', n:note},
+  ]);
+  sendHeight();
+}
+
+// ── SUGAR TO SG ───────────────────────────────────────────────────────────
+let sugarUnit='L';
+function setSugarUnit(u){
+  const v=parseFloat(document.getElementById('sg-vol').value)||23;
+  if(sugarUnit==='L'&&u==='G') document.getElementById('sg-vol').value=+(v/3.78541).toFixed(2);
+  if(sugarUnit==='G'&&u==='L') document.getElementById('sg-vol').value=+(v*3.78541).toFixed(1);
+  sugarUnit=u;
+  document.getElementById('sg-L').classList.toggle('on',u==='L');
+  document.getElementById('sg-G').classList.toggle('on',u==='G');
+  calcSugar();
+}
+function calcSugar(){
+  const vol=parseFloat(document.getElementById('sg-vol').value)||23;
+  const cur=parseFloat(document.getElementById('sg-cur').value)||1.000;
+  const tgt=parseFloat(document.getElementById('sg-tgt').value)||1.070;
+  const uG=sugarUnit==='G';
+  const L=toLitres(vol,sugarUnit);
+
+  if(tgt<=cur){
+    renderCards('sg-results',[{l:'Note',v:'—',u:'',n:'Target SG must be higher than current SG.',cls:'warn'}]);
+    return;
+  }
+
+  // ~384g sugar per litre raises SG by 0.100 (simplified)
+  const pointsNeeded=(tgt-cur)*1000;
+  const sugarKg=(pointsNeeded*L*3.84)/1000/100;
+  const sugarLb=sugarKg*2.20462;
+  const estABV=(tgt-1.000)*105*0.87; // rough estimate assuming FG ~0.995
+
+  renderCards('sg-results',[
+    {l:'Sugar to Add', v:uG?fmt(sugarLb,2):fmt(sugarKg,3), u:uG?'lb':'kg', cls:'highlight', n:'Add slowly, check SG as you go'},
+    {l:'Target SG', v:tgt.toFixed(3), u:''},
+    {l:'Est. Wash ABV', v:fmt(estABV,1), u:'%', n:'If fermented to ~0.995 FG'},
+    {l:'Points to Add', v:fmt(pointsNeeded,0), u:'pts'},
+  ]);
+  sendHeight();
+}
+
+// ── Auto-resize ───────────────────────────────────────────────────────────
+function sendHeight(){
+  const h=document.documentElement.scrollHeight;
+  window.parent.postMessage({type:'wash-calc-height',height:h},'*');
+}
+const ro=new ResizeObserver(sendHeight);
+ro.observe(document.body);
+
+// ── Init ──────────────────────────────────────────────────────────────────
+calcDilution();
+calcBottle();
+calcABV();
+calcSugar();
+</script>
+</body>
+</html>
